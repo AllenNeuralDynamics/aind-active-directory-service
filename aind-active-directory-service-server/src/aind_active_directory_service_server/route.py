@@ -1,5 +1,7 @@
 """Module to handle endpoint responses"""
 
+from asyncio import to_thread
+
 from fastapi import APIRouter, HTTPException, status
 from fastapi_cache.decorator import cache
 
@@ -9,6 +11,27 @@ from aind_active_directory_service_server.models import HealthCheck, UserInfo
 from aind_active_directory_service_server.configs import settings
 
 router = APIRouter()
+
+
+def find_ad_user(username: str):
+    """Look up a user in Active Directory, or None if not found. The
+    ms_active_directory calls block on DNS and LDAP, so run this in a thread
+    to keep the event loop free.
+
+    Params:
+        username (str): user login or full name
+
+    Returns:
+        ADUser | None: the user with its mail attribute
+    """
+    domain = ADDomain(settings.domain)
+    ad_session = domain.create_session_as_user(
+        settings.username,
+        settings.password.get_secret_value(),
+    )
+    return ad_session.find_user_by_name(
+        username, attributes_to_lookup=["mail"]
+    )
 
 
 @router.get(
@@ -43,14 +66,7 @@ async def get_user_from_active_directory(username: str) -> UserInfo:
     Returns:
         UserInfo: user information from Active Directory
     """
-    domain = ADDomain(settings.domain)
-    ad_session = domain.create_session_as_user(
-        settings.username,
-        settings.password.get_secret_value(),
-    )
-    ad_user = ad_session.find_user_by_name(
-        username, attributes_to_lookup=["mail"]
-    )
+    ad_user = await to_thread(find_ad_user, username)
     if ad_user is None:
         raise HTTPException(
             status_code=404,
