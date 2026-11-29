@@ -69,9 +69,10 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["*"],
 )
-app.include_router(router)
-
-# Clean up the methods names that is generated in the client code
-for route in app.routes:
+# Clean up the methods names that is generated in the client code. Set
+# them on the router before including it, since some FastAPI versions copy
+# the routes into the app and app.routes doesn't list them in others.
+for route in router.routes:
     if isinstance(route, APIRoute):
         route.operation_id = route.name
+app.include_router(router)
