@@ -54,7 +54,9 @@ async def get_user_from_active_directory(username: str) -> UserInfo:
     if ad_user is None:
         raise HTTPException(
             status_code=404,
-            detail=f"User {username} not found in the institute Active Directory",
+            detail=(
+                f"User {username} not found in the institute Active Directory"
+            ),
         )
     return UserInfo(
         username=ad_user.samaccount_name,
