@@ -41,6 +41,7 @@ def find_ad_user(username: str):
     response_description="Return HTTP Status Code 200 (OK)",
     status_code=status.HTTP_200_OK,
     response_model=HealthCheck,
+    operation_id="get_health",
 )
 async def get_health() -> HealthCheck:
     """
@@ -55,6 +56,7 @@ async def get_health() -> HealthCheck:
 @router.get(
     "/user_info/{username}",
     response_model=UserInfo,
+    operation_id="get_user_from_active_directory",
 )
 @cache(expire=86400)
 async def get_user_from_active_directory(username: str) -> UserInfo:
