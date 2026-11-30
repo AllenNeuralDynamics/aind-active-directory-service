@@ -91,6 +91,10 @@ fail-under = 100
 [tool.pytest.ini_options]
 asyncio_mode="auto"
 asyncio_default_fixture_loop_scope="function"
+filterwarnings = [
+    # ldap3 2.9.1, its latest release, imports names pyasn1 has deprecated
+    "ignore:(tagMap|typeMap) is deprecated:DeprecationWarning:ldap3.utils.asn1",
+]
 env = [
     "AD_DOMAIN=example_domain",
     "AD_USERNAME=example_username",
