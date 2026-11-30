@@ -5,6 +5,7 @@ from pydantic import Field, SecretStr, RedisDsn
 from pydantic_settings import SettingsConfigDict
 from aind_settings_utils.aws import SecretsManagerBaseSettings
 
+
 class Settings(SecretsManagerBaseSettings):
     """
     ### Settings needed to connect to the active directory.
@@ -21,7 +22,9 @@ class Settings(SecretsManagerBaseSettings):
     domain: str = Field(..., description="Domain to connect to")
     redis_url: Optional[RedisDsn] = Field(
         None,
-        description="Redis URL for caching (optional, defaults to in-memory cache)",
+        description=(
+            "Redis URL for caching (optional, defaults to in-memory cache)"
+        ),
     )
 
 
