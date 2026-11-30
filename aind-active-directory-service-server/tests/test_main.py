@@ -1,5 +1,7 @@
 """Module to test main app"""
 
+from unittest.mock import MagicMock, patch
+
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -27,6 +29,18 @@ class TestMain:
         assert kwargs["health_check_interval"] == 30
         assert isinstance(kwargs["retry"], Retry)
         assert kwargs["retry_on_error"] == [ConnectionError, TimeoutError]
+
+    @patch("aind_active_directory_service_server.main.ADDomain")
+    def test_app_shares_ad_domain(self, mock_ad_domain: MagicMock):
+        """Tests the AD domain is created once at startup, without
+        discovering Kerberos servers, and shared through the app state."""
+        from aind_active_directory_service_server.main import app
+
+        with TestClient(app):
+            assert mock_ad_domain.return_value is app.state.ad_domain
+        mock_ad_domain.assert_called_once_with(
+            "example_domain", discover_kerberos_servers=False
+        )
 
     def test_app_with_in_memory_cache(self, client: TestClient):
         """Tests client is instantiated correctly when redis_url None."""

@@ -2,7 +2,7 @@
 
 from asyncio import to_thread
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from fastapi_cache.decorator import cache
 
 from ms_active_directory import ADDomain
@@ -13,25 +13,35 @@ from aind_active_directory_service_server.configs import settings
 router = APIRouter()
 
 
-def find_ad_user(username: str):
+# Seconds to wait for a response from a domain controller. The metadata
+# service waits up to 10 seconds for a lookup, so give up before then.
+LDAP_RECEIVE_TIMEOUT = 8
+
+
+def find_ad_user(domain: ADDomain, username: str):
     """Look up a user in Active Directory, or None if not found. The
-    ms_active_directory calls block on DNS and LDAP, so run this in a thread
-    to keep the event loop free.
+    ms_active_directory calls block on LDAP, so run this in a thread to keep
+    the event loop free.
 
     Params:
+        domain (ADDomain): the domain shared by all requests, created in the
+            app lifespan
         username (str): user login or full name
 
     Returns:
         ADUser | None: the user with its mail attribute
     """
-    domain = ADDomain(settings.domain)
     ad_session = domain.create_session_as_user(
         settings.username,
         settings.password.get_secret_value(),
+        receive_timeout=LDAP_RECEIVE_TIMEOUT,
     )
-    return ad_session.find_user_by_name(
-        username, attributes_to_lookup=["mail"]
-    )
+    try:
+        return ad_session.find_user_by_name(
+            username, attributes_to_lookup=["mail"]
+        )
+    finally:
+        ad_session.get_ldap_connection().unbind()
 
 
 @router.get(
@@ -59,7 +69,9 @@ async def get_health() -> HealthCheck:
     operation_id="get_user_from_active_directory",
 )
 @cache(expire=86400)
-async def get_user_from_active_directory(username: str) -> UserInfo:
+async def get_user_from_active_directory(
+    request: Request, username: str
+) -> UserInfo:
     """Queries active directory for user information
 
     Params:
@@ -68,7 +80,9 @@ async def get_user_from_active_directory(username: str) -> UserInfo:
     Returns:
         UserInfo: user information from Active Directory
     """
-    ad_user = await to_thread(find_ad_user, username)
+    ad_user = await to_thread(
+        find_ad_user, request.app.state.ad_domain, username
+    )
     if ad_user is None:
         raise HTTPException(
             status_code=404,

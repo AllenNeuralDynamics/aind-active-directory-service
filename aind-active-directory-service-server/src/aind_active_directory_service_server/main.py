@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi_cache import FastAPICache
 from fastapi_cache.backends.inmemory import InMemoryBackend
 from fastapi_cache.backends.redis import RedisBackend
+from ms_active_directory import ADDomain
 from collections.abc import AsyncIterator
 
 from redis.asyncio import from_url  # noqa
@@ -35,6 +36,12 @@ Service to pull data from Microsoft Active Directory.
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Init cache and add to lifespan of app"""
+    # Shared by all requests, so the domain controllers are discovered once
+    # at startup instead of on every lookup. Kerberos isn't used, since we
+    # log in with a username and password, so don't discover its servers.
+    app.state.ad_domain = ADDomain(
+        settings.domain, discover_kerberos_servers=False
+    )
     if settings.redis_url is not None:
         # Time out instead of hanging if Redis is unreachable, and replace
         # dead connections (e.g., after a Redis restart) instead of failing

@@ -14,31 +14,33 @@ patch(
 ).start()
 
 
-@pytest.fixture()
-def mock_ad_domain() -> Generator[MagicMock, Any, None]:
-    """Mock ADDomain so no Active Directory server is contacted. The session
-    finds the user jdoe by default."""
-    with patch(
-        "aind_active_directory_service_server.route.ADDomain"
-    ) as mock_domain:
-        ad_session = mock_domain.return_value.create_session_as_user
-        ad_session.return_value.find_user_by_name.return_value = MagicMock(
-            samaccount_name="jdoe",
-            common_name="Jane Doe",
-            all_attributes={"mail": "jane.doe@example.com"},
-        )
-        yield mock_domain
-
-
 @pytest.fixture(scope="session")
 def client() -> Generator[TestClient, Any, None]:
-    """Creating a client for testing purposes."""
+    """Creating a client for testing purposes. ADDomain is mocked, so no
+    Active Directory server is contacted at startup."""
 
     # Import moved to be able to mock cache
     from aind_active_directory_service_server.main import app
 
-    with TestClient(app) as c:
-        yield c
+    with patch("aind_active_directory_service_server.main.ADDomain"):
+        with TestClient(app) as c:
+            yield c
+
+
+@pytest.fixture()
+def mock_ad_domain(client: TestClient) -> Generator[MagicMock, Any, None]:
+    """The app's mocked AD domain. Its session finds the user jdoe by
+    default. Reset after each test, since the client is shared."""
+    domain = client.app.state.ad_domain
+    domain.reset_mock(return_value=True, side_effect=True)
+    ad_session = domain.create_session_as_user
+    ad_session.return_value.find_user_by_name.return_value = MagicMock(
+        samaccount_name="jdoe",
+        common_name="Jane Doe",
+        all_attributes={"mail": "jane.doe@example.com"},
+    )
+    yield domain
+    domain.reset_mock(return_value=True, side_effect=True)
 
 
 @pytest.fixture(scope="function")
@@ -65,6 +67,7 @@ def client_with_redis() -> Generator[TestClient, Any, None]:
             "aind_active_directory_service_server.main.RedisBackend",
             return_value=None,
         ),
+        patch("aind_active_directory_service_server.main.ADDomain"),
     ):
         with TestClient(app) as c:
             yield c
